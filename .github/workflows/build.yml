@@ -13,10 +13,23 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
-      - name: Build Debug APK
+      - name: Create Project
         run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          mkdir -p app/src/main/java/com/dezapp/app
+          mkdir -p app/src/main/assets
+          echo "rootProject.name='DezApp'" > settings.gradle
+          echo "include ':app'" >> settings.gradle
+          printf "plugins { id 'com.android.application' id 'org.jetbrains.kotlin.android' }\nandroid { namespace 'com.dezapp.app'; compileSdk 34; defaultConfig { applicationId 'com.dezapp.app'; minSdk 24; targetSdk 34; versionCode 1; versionName '1.0' } }\ndependencies { implementation 'androidx.appcompat:appcompat:1.6.1'; implementation 'androidx.webkit:webkit:1.9.0' }\n" > app/build.gradle
+          printf "buildscript { repositories { google(); mavenCentral() } dependencies { classpath 'com.android.tools.build:gradle:8.2.2'; classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:1.9.22' } }\nallprojects { repositories { google(); mavenCentral() } }\n" > build.gradle
+          printf '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><uses-permission android:name="android.permission.INTERNET"/><application android:allowBackup="true" android:label="DezApp" android:theme="@style/Theme.AppCompat.Light.NoActionBar"><activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity></application></manifest>' > app/src/main/AndroidManifest.xml
+          printf 'package com.dezapp.app\nimport android.os.Bundle\nimport android.webkit.WebView\nimport android.webkit.WebViewClient\nimport androidx.appcompat.app.AppCompatActivity\nclass MainActivity : AppCompatActivity() { override fun onCreate(s: Bundle?) { super.onCreate(s); val w=WebView(this); w.settings.javaScriptEnabled=true; w.settings.domStorageEnabled=true; w.webViewClient=WebViewClient(); w.loadUrl("file:///android_asset/index.html"); setContentView(w) } }\n' > app/src/main/java/com/dezapp/app/MainActivity.kt
+      - name: Create Web App
+        run: |
+          cat > app/src/main/assets/index.html <<'HTML'
+          <!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DezApp</title><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><style>body{font-family:sans-serif;background:#0b1220;color:white;padding:20px}input,button{width:100%;padding:12px;margin:6px 0;border-radius:10px;border:0}button{background:#22c55e;font-weight:bold}#msgs{margin-top:15px}.m{background:#1e293b;padding:10px;border-radius:10px;margin:5px 0}</style></head><body><h2>DezApp</h2><p id="st">Belum login</p><input id="email" placeholder="Email"><input id="pass" type="password" placeholder="Password"><button onclick="signup()">Daftar</button><button onclick="login()">Login</button><div id="chat" style="display:none"><input id="msg" placeholder="Ketik pesan..."><button onclick="send()">Kirim</button><div id="msgs"></div></div><script>const SUPABASE_URL="https://zivtlbsovqebnuzlyzsn.supabase.co";const SUPABASE_KEY="sb_publishable_Mj0aVjU5xYjA0G0QJcX3K5A_Xa2nS8i";const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);async function signup(){let {error}=await sb.auth.signUp({email:email.value,password:pass.value});alert(error?error.message:"Cek email / langsung login");}async function login(){let {error}=await sb.auth.signInWithPassword({email:email.value,password:pass.value});if(error)return alert(error.message);st.innerText="Login: "+email.value;chat.style.display="block";load();}async function load(){let {data}=await sb.from("messages").select("*").order("created_at",{ascending:false}).limit(20);msgs.innerHTML=(data||[]).map(m=>`<div class=m>${m.content}</div>`).join("");}async function send(){let {data:{user}}=await sb.auth.getUser();await sb.from("messages").insert({content:msg.value,user_id:user.id});msg.value="";load();}</script></body></html>
+          HTML
+      - name: Build APK
+        run: gradle assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
